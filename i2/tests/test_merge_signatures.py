@@ -81,3 +81,11 @@ def test_add_is_the_all_pk_merge():
 def test_unknown_default_conflict_method_still_refused():
     with pytest.raises(IncompatibleSignatures, match="default_conflict_method"):
         Sig("(a)").merge_with_sig("(b)", default_conflict_method="nope")
+
+
+def test_fill_method_keeps_first_annotation_on_conflict():
+    """``fill_defaults_and_annotations`` never raised on two different annotations (the first wins)."""
+    merged = Sig("(b: int)").merge_with_sig(
+        "(b: str = 1)", default_conflict_method="fill_defaults_and_annotations"
+    )
+    assert str(merged) == "(b: int = 1)"

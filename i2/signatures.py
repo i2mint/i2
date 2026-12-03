@@ -3367,7 +3367,7 @@ def merge_signatures(
             sig1=_self,
             sig2=_sig,
         )
-    if annotation in ("raise", "fill") and not all(
+    if annotation == "raise" and not all(
         _self[name].annotation == _sig[name].annotation for name in shared
     ):
         raise IncompatibleSignatures(
@@ -3380,7 +3380,7 @@ def merge_signatures(
         )
 
     params = list(
-        Sig._chain_params_of_signatures(
+        sig_class._chain_params_of_signatures(
             _self.without_defaults,
             _sig.without_defaults,
             _self.with_defaults,
