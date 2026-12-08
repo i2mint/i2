@@ -411,3 +411,79 @@ def test_ingress_preserves_function_signature():
     assert add("10", 5) == 15
     assert add(a="20", b=22) == 42
     assert add("7", b=8) == 15
+
+
+# --- caches (i2#136) --------------------------------------------------------
+
+
+def _graphs():
+    """Each graph class with its registration decorator and its conversion method."""
+    from i2.castgraph import ConversionRegistry, TransformationGraph
+
+    graph, registry = TransformationGraph(), ConversionRegistry()
+    return [(graph, graph.register_edge, graph.transform), (registry, registry.register, registry.convert)]
+
+
+def test_a_used_graph_can_be_garbage_collected():
+    import gc
+    import weakref
+
+    refs = []
+    for graph, register, convert in _graphs():
+        register(str, int)(lambda s, ctx: int(s))
+        assert convert("2", int) == 2
+        refs.append(weakref.ref(graph))
+    del graph, register, convert
+    gc.collect()
+    assert [r() for r in refs] == [None, None]
+
+
+def test_the_result_cache_is_not_used_across_contexts():
+    for _, register, convert in _graphs():
+        register(str, int)(lambda s, ctx: int(s) * (ctx or {}).get("k", 1))
+        text = "2"
+        results = [
+            convert(text, int, context=c, use_result_cache=True)
+            for c in ({"k": 10}, {"k": 100}, None, {"k": 10})
+        ]
+        assert results == [20, 200, 2, 20]
+
+
+def test_the_result_cache_never_answers_for_another_object():
+    class Box(list):
+        pass
+
+    for _, register, convert in _graphs():
+        register(Box, int)(lambda b, ctx: b[0])
+        # each Box dies at once, so the next one may take its id
+        assert [convert(Box([i]), int, use_result_cache=True) for i in range(20)] == list(range(20))
+
+
+def test_a_new_edge_replaces_a_remembered_route():
+    for _, register, convert in _graphs():
+        register(str, int, cost=5)(lambda s, ctx: 1)
+        assert convert("x", int) == 1
+        register(str, int, cost=1)(lambda s, ctx: 2)
+        assert convert("x", int) == 2
+
+
+def test_cached_results_do_not_outlive_the_route_that_made_them(monkeypatch):
+    import i2.castgraph
+
+    monkeypatch.setattr(i2.castgraph, "_CACHE_SIZE", 2)
+    for graph, register, convert in _graphs():
+        register(str, int, cost=5)(lambda s, ctx: 1)
+        texts = ["x", "y", "z"]
+        assert [convert(t, int, use_result_cache=True) for t in texts] == [1, 1, 1]
+        assert len(graph._result_cache) <= 2  # bounded, so sources are not held forever
+        register(str, int, cost=1)(lambda s, ctx: 2)
+        assert convert("z", int, use_result_cache=True) == 2
+
+
+def test_a_route_through_a_falsy_kind_keeps_every_step():
+    from i2.castgraph import TransformationGraph
+
+    graph = TransformationGraph()
+    graph.register_edge("a", "")(lambda x, ctx: x + 1)
+    graph.register_edge("", "c")(lambda x, ctx: x * 10)
+    assert graph.transform(1, "c", from_kind="a") == 20
