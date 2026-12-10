@@ -2172,104 +2172,19 @@ class Sig(Signature, Mapping):
         >>> s.merge_with_sig([("d", 3), ("e", 4)], ch_to_all_pk=True)
         <Sig (a=None, b=1, c=2, d=3, e=4)>
         """
-        if ch_to_all_pk:
-            _self = Sig(all_pk_signature(self))
-            _sig = Sig(all_pk_signature(ensure_signature(sig)))
-        else:
-            _self = self
-            _sig = Sig(sig)
-
-        # Validation of the signatures
-
-        _msg = f"\nHappened during an attempt to merge {self} and {sig}"
-        errors = {}
-
-        # Check if both signatures have VAR_POSITIONAL parameters
-        if _self.has_var_keyword and _sig.has_var_keyword:
-            errors["var_positional_conflict"] = (
-                f"Can't merge two signatures if they both have a VAR_POSITIONAL parameter: {_msg}"
-            )
-
-        # Check if both signatures have VAR_KEYWORD parameters
-        if _self.has_var_keyword and _sig.has_var_keyword:
-            errors["var_keyword_conflict"] = (
-                f"Can't merge two signatures if they both have a VAR_KEYWORD parameter: {_msg}"
-            )
-
-        # Check if parameters with the same name have the same kind
-        if not all(
-            _self[name].kind == _sig[name].kind for name in _self.keys() & _sig.keys()
-        ):
-            errors["kind_mismatch"] = (
-                "During a signature merge, if two names are the same, they must have the "
-                f"**same kind**:\n\t{_msg}\n"
-                "Tip: If you're trying to merge functions in some way, consider decorating "
-                "them with a signature mapping that avoids the argument name clashing"
-            )
-
-        # Check if default_conflict_method is a valid SigMergeOption
         if default_conflict_method not in get_args(SigMergeOptions):
-            errors["invalid_conflict_method"] = (
-                f"default_conflict_method should be one of: {get_args(SigMergeOptions)}"
+            raise IncompatibleSignatures(
+                f"default_conflict_method should be one of: {get_args(SigMergeOptions)}",
+                sig1=self,
+                sig2=Sig(sig),
             )
-
-        if errors:
-            # TODO: Raise all errors at once?
-            # TODO: Raise custom errors with more info?
-
-            # raise the first error
-            error_msg = next(iter(errors.values()))
-            raise IncompatibleSignatures(error_msg, sig1=_self, sig2=_sig)
-
-        if default_conflict_method == "take_first":
-            _sig = _sig - set(_self.keys() & _sig.keys())
-        elif default_conflict_method == "fill_defaults_and_annotations":
-            _self = _fill_defaults_and_annotations(_self, _sig)
-            _sig = _fill_defaults_and_annotations(_sig, _self)
-
-        if not all(
-            _self[name].default == _sig[name].default
-            for name in _self.keys() & _sig.keys()
-        ):
-            # if default_conflict_method == 'take_first':
-            #     _sig = _sig - set(_self.keys() & _sig.keys())
-            # else:
-
-            error_msg = (
-                "During a signature merge, if two names are the same they must have the"
-                f"**same default**:\n\t{_msg}\n"
-                "Tip: If you're trying to merge functions in some way, consider "
-                "decorating "
-                "them with a signature mapping that avoids the argument name clashing."
-                "You can also set ch_to_all_pk=True to ignore the kind of the "
-                'parameters or change the default_conflict_method to "take_first",'
-                "or another method that suits your needs."
-            )
-
-            raise IncompatibleSignatures(error_msg, sig1=_self, sig2=_sig)
-
-        # assert all(
-        #     _self[name].default == _sig[name].default
-        #     for name in _self.keys() & _sig.keys()
-        # ), (
-        #     'During a signature merge, if two names are the same, they must have the '
-        #     f'**same default**:\n\t{_msg}\n'
-        #     "Tip: If you're trying to merge functions in some way, consider
-        #     decorating "
-        #     "them a signature mapping that "
-        #     'avoids the argument name clashing'
-        # )
-
-        params = list(
-            self._chain_params_of_signatures(
-                _self.without_defaults,
-                _sig.without_defaults,
-                _self.with_defaults,
-                _sig.with_defaults,
-            )
+        return merge_signatures(
+            self,
+            sig,
+            kind="all_pk" if ch_to_all_pk else "raise",
+            **_CONFLICT_POLICIES_OF_METHOD[default_conflict_method],
+            _sig_class=self.__class__,
         )
-        params.sort(key=lambda p: p.kind)
-        return self.__class__(params)
 
     def __add__(self, sig: ParamsAble):
         """Merge two signatures (casting all non-VAR kinds to POSITIONAL_OR_KEYWORD
@@ -3300,7 +3215,185 @@ class Sig(Signature, Mapping):
         return replace_kwargs_using(self)
 
 
-def _fill_defaults_and_annotations(sig1: Sig, sig2: Sig):
+#: What to do when two parameters of the same name disagree on a property.
+#: ``"raise"``: refuse (``IncompatibleSignatures``); ``"first"``: the first signature's
+#: value wins; ``"fill"``: an *empty* value (no default / no annotation) is filled from
+#: the other signature's, then a remaining disagreement raises (``"fill"`` for
+#: ``default``) or the first wins (``annotation``).
+ConflictPolicy = Literal["raise", "first", "fill"]
+
+#: ``Sig.merge_with_sig``'s ``default_conflict_method`` as the ``default`` and
+#: ``annotation`` policies of :func:`merge_signatures`. Annotation disagreements have
+#: never been an error in ``merge_with_sig`` (the first wins), so they stay
+#: ``"first"`` there.
+_CONFLICT_POLICIES_OF_METHOD = {
+    None: dict(default="raise", annotation="first"),
+    "strict": dict(default="raise", annotation="first"),
+    "take_first": dict(default="first", annotation="first"),
+    "fill_defaults_and_annotations": dict(default="fill", annotation="fill"),
+}
+
+
+def merge_signatures(
+    sig1: ParamsAble,
+    sig2: ParamsAble,
+    *more: ParamsAble,
+    kind: Literal["raise", "all_pk"] = "raise",
+    default: ConflictPolicy = "raise",
+    annotation: ConflictPolicy = "raise",
+    _sig_class=None,
+) -> "Sig":
+    """The one signature merge: ``sig1``'s parameters, then the new ones of the others.
+
+    Parameters sharing a name are merged under a conflict model on three properties
+    (the model of ``meshed.parameter_merger``): ``kind``, ``default`` and
+    ``annotation``. The defaults are the conservative ones: any disagreement raises
+    ``IncompatibleSignatures``.
+
+    :param kind: ``"raise"`` (a name must have the same kind in both) or ``"all_pk"``
+        (cast every non-variadic kind to ``POSITIONAL_OR_KEYWORD`` first: what
+        ``Sig.__add__`` and ``ch_to_all_pk=True`` do).
+    :param default: ``"raise"``, ``"first"`` (the first signature's parameter wins
+        outright) or ``"fill"`` (an empty default takes the other's, then a
+        disagreement raises).
+    :param annotation: ``"raise"``, ``"first"`` or ``"fill"`` (an empty annotation
+        takes the other's; the first wins if both are given).
+
+    Insofar as the kind rules allow, the first signature's parameters come first;
+    parameters without defaults come before those with defaults. With more than two
+    signatures the merge folds from the left. The return annotation is dropped.
+
+    >>> merge_signatures("(a, b=1)", "(b=1, c=2)")
+    <Sig (a, b=1, c=2)>
+    >>> merge_signatures("(a, b=1)", "(b=2)")  # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+      ...
+    IncompatibleSignatures: ...
+    >>> merge_signatures("(a, b=1)", "(b=2)", default="first")
+    <Sig (a, b=1)>
+    >>> merge_signatures("(a, b)", "(b: int = 2)", default="fill", annotation="fill")
+    <Sig (a, b: int = 2)>
+    >>> merge_signatures("(a, /, b)", "(b, *, c)", kind="all_pk")
+    <Sig (a, b, c)>
+    >>> merge_signatures("(a)", "(b)", "(c)")
+    <Sig (a, b, c)>
+    """
+    for name, value, options in (
+        ("kind", kind, ("raise", "all_pk")),
+        ("default", default, get_args(ConflictPolicy)),
+        ("annotation", annotation, get_args(ConflictPolicy)),
+    ):
+        if value not in options:
+            raise IncompatibleSignatures(
+                f"{name} should be one of: {options}. Was: {value!r}",
+                sig1=Sig(sig1),
+                sig2=Sig(sig2),
+            )
+    sig_class = _sig_class or Sig
+    if more:
+        merged = merge_signatures(
+            sig1, sig2, kind=kind, default=default, annotation=annotation
+        )
+        return merge_signatures(
+            merged, *more, kind=kind, default=default, annotation=annotation
+        )
+
+    original_sigs = (sig1, sig2)
+    if kind == "all_pk":
+        _self = Sig(all_pk_signature(ensure_signature(Sig(sig1))))
+        _sig = Sig(all_pk_signature(ensure_signature(Sig(sig2))))
+    else:
+        _self = Sig(sig1)
+        _sig = Sig(sig2)
+
+    _msg = f"\nHappened during an attempt to merge {sig1} and {sig2}"
+    errors = {}
+    # Check if both signatures have VAR_POSITIONAL parameters
+    if _self.has_var_keyword and _sig.has_var_keyword:
+        errors["var_positional_conflict"] = (
+            f"Can't merge two signatures if they both have a VAR_POSITIONAL parameter: {_msg}"
+        )
+    # Check if both signatures have VAR_KEYWORD parameters
+    if _self.has_var_keyword and _sig.has_var_keyword:
+        errors["var_keyword_conflict"] = (
+            f"Can't merge two signatures if they both have a VAR_KEYWORD parameter: {_msg}"
+        )
+    # Check if parameters with the same name have the same kind
+    if not all(
+        _self[name].kind == _sig[name].kind for name in _self.keys() & _sig.keys()
+    ):
+        errors["kind_mismatch"] = (
+            "During a signature merge, if two names are the same, they must have the "
+            f"**same kind**:\n\t{_msg}\n"
+            "Tip: If you're trying to merge functions in some way, consider decorating "
+            "them with a signature mapping that avoids the argument name clashing"
+        )
+    if errors:
+        # raise the first error
+        raise IncompatibleSignatures(next(iter(errors.values())), sig1=_self, sig2=_sig)
+
+    shared = _self.keys() & _sig.keys()
+    if default == "first":
+        _sig = _sig - set(shared)
+    elif default == "fill" or annotation == "fill":
+        _self, _sig = (
+            _fill_defaults_and_annotations(
+                _self,
+                _sig,
+                defaults=default == "fill",
+                annotations=annotation == "fill",
+            ),
+            _fill_defaults_and_annotations(
+                _sig,
+                _self,
+                defaults=default == "fill",
+                annotations=annotation == "fill",
+            ),
+        )
+
+    shared = _self.keys() & _sig.keys()
+    if default in ("raise", "fill") and not all(
+        _self[name].default == _sig[name].default for name in shared
+    ):
+        raise IncompatibleSignatures(
+            "During a signature merge, if two names are the same they must have the"
+            f"**same default**:\n\t{_msg}\n"
+            "Tip: If you're trying to merge functions in some way, consider "
+            "decorating "
+            "them with a signature mapping that avoids the argument name clashing."
+            "You can also set ch_to_all_pk=True to ignore the kind of the "
+            'parameters or change the default_conflict_method to "take_first",'
+            "or another method that suits your needs.",
+            sig1=_self,
+            sig2=_sig,
+        )
+    if annotation == "raise" and not all(
+        _self[name].annotation == _sig[name].annotation for name in shared
+    ):
+        raise IncompatibleSignatures(
+            "During a signature merge, if two names are the same they must have the "
+            f"**same annotation**:\n\t{_msg}\n"
+            "Tip: pass annotation='first' to keep the first signature's annotation, "
+            "or annotation='fill' to fill an empty one from the other signature.",
+            sig1=_self,
+            sig2=_sig,
+        )
+
+    params = list(
+        sig_class._chain_params_of_signatures(
+            _self.without_defaults,
+            _sig.without_defaults,
+            _self.with_defaults,
+            _sig.with_defaults,
+        )
+    )
+    params.sort(key=lambda p: p.kind)
+    return sig_class(params)
+
+
+def _fill_defaults_and_annotations(
+    sig1: Sig, sig2: Sig, *, defaults: bool = True, annotations: bool = True
+):
     """Return the same signature as ``sig1``, but where empty param properties
     (default or annotation) were filled by the property found in ``sig2`` if it has a
     param of the same name
@@ -3320,12 +3413,12 @@ def _fill_defaults_and_annotations(sig1: Sig, sig2: Sig):
                 p.kind,
                 default=(
                     p.default
-                    if p.default is not empty
+                    if p.default is not empty or not defaults
                     else alt_defaults.get(p.name, empty)
                 ),
                 annotation=(
                     p.annotation
-                    if p.annotation is not empty
+                    if p.annotation is not empty or not annotations
                     else alt_annotations.get(p.name, empty)
                 ),
             )
