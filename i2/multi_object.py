@@ -354,8 +354,8 @@ class MultiObj(Mapping):
 
         if (
             len(unnamed) == 1
-            and self._is_objects_mapping(unnamed[0])
             and isinstance(unnamed[0], Mapping)
+            and self._is_objects_mapping(unnamed[0])
             and len(named) == 0
         ):
             # Special case where a single input is given: a mapping between names and obj
@@ -984,10 +984,26 @@ class ContextFanout(MultiObj):
 
     def _is_objects_mapping(self, mapping) -> bool:
         """A lone mapping that is itself a context manager (a store) is one object to enter,
-        not the ``{name: obj}`` mapping of the objects; a plain mapping is unpacked as ever."""
-        if hasattr(type(mapping), "__enter__") and hasattr(type(mapping), "__exit__"):
+        not the ``{name: obj}`` mapping of the objects. A plain mapping, and another
+        ``MultiObj`` (a ``ContextFanout`` of context fanouts), are unpacked as ever; the flag
+        ``single_mapping_is_objects = False`` still holds every lone mapping as an object, and
+        a subclass wanting the old behavior for stores overrides this method.
+
+        >>> class Store(dict):
+        ...     def __enter__(self): print('enter'); return self
+        ...     def __exit__(self, *exc): print('exit')
+        >>> with ContextFanout(Store()):
+        ...     pass
+        enter
+        exit
+        """
+        if not self.single_mapping_is_objects:
             return False
-        return super()._is_objects_mapping(mapping)
+        if isinstance(mapping, MultiObj):
+            return True
+        return not (
+            hasattr(type(mapping), "__enter__") and hasattr(type(mapping), "__exit__")
+        )
 
 
     # Not yet working (kept as notes, not doctests):

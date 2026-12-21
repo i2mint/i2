@@ -56,3 +56,8 @@ def test_context_fanout_still_unpacks_a_plain_mapping_of_context_managers():
     assert a.events == b.events == ["enter", "exit"]
     assert list(ContextFanout({"a": a, "b": b})) == ["a", "b"]
     assert list(ContextFanout({"a": 1})) == ["a"]
+
+
+def test_context_fanout_unpacks_a_lone_multiobj_as_ever():
+    inner = ContextFanout(a=_Store())
+    assert list(ContextFanout(inner)) == ["a"]
