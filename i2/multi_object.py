@@ -341,13 +341,21 @@ class MultiObj(Mapping):
     # can set this to ``False``. See i2#46.
     single_mapping_is_objects = True
 
+    def _is_objects_mapping(self, mapping) -> bool:
+        """Whether a lone ``mapping`` is read as the ``{name: obj}`` mapping of the objects.
+
+        The flag :attr:`single_mapping_is_objects` by default; a subclass can decide per
+        mapping (``ContextFanout`` holds a mapping that is itself a context manager).
+        """
+        return self.single_mapping_is_objects
+
     def __init__(self, *unnamed, **named) -> None:
         named = self._process_reserved_names(named)
 
         if (
-            self.single_mapping_is_objects
-            and len(unnamed) == 1
+            len(unnamed) == 1
             and isinstance(unnamed[0], Mapping)
+            and self._is_objects_mapping(unnamed[0])
             and len(named) == 0
         ):
             # Special case where a single input is given: a mapping between names and obj
@@ -973,6 +981,30 @@ class ContextFanout(MultiObj):
     open
     close
     """
+
+    def _is_objects_mapping(self, mapping) -> bool:
+        """A lone mapping that is itself a context manager (a store) is one object to enter,
+        not the ``{name: obj}`` mapping of the objects. A plain mapping, and another
+        ``MultiObj`` (a ``ContextFanout`` of context fanouts), are unpacked as ever; the flag
+        ``single_mapping_is_objects = False`` still holds every lone mapping as an object, and
+        a subclass wanting the old behavior for stores overrides this method.
+
+        >>> class Store(dict):
+        ...     def __enter__(self): print('enter'); return self
+        ...     def __exit__(self, *exc): print('exit')
+        >>> with ContextFanout(Store()):
+        ...     pass
+        enter
+        exit
+        """
+        if not self.single_mapping_is_objects:
+            return False
+        if isinstance(mapping, MultiObj):
+            return True
+        return not (
+            hasattr(type(mapping), "__enter__") and hasattr(type(mapping), "__exit__")
+        )
+
 
     # Not yet working (kept as notes, not doctests):
     # Further, know that within the context's scope, a `ContextFanout`
