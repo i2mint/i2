@@ -1005,7 +1005,6 @@ class ContextFanout(MultiObj):
             hasattr(type(mapping), "__enter__") and hasattr(type(mapping), "__exit__")
         )
 
-
     # Not yet working (kept as notes, not doctests):
     # Further, know that within the context's scope, a `ContextFanout`
     #
