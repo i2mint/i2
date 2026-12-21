@@ -341,12 +341,20 @@ class MultiObj(Mapping):
     # can set this to ``False``. See i2#46.
     single_mapping_is_objects = True
 
+    def _is_objects_mapping(self, mapping) -> bool:
+        """Whether a lone ``mapping`` is read as the ``{name: obj}`` mapping of the objects.
+
+        The flag :attr:`single_mapping_is_objects` by default; a subclass can decide per
+        mapping (``ContextFanout`` holds a mapping that is itself a context manager).
+        """
+        return self.single_mapping_is_objects
+
     def __init__(self, *unnamed, **named) -> None:
         named = self._process_reserved_names(named)
 
         if (
-            self.single_mapping_is_objects
-            and len(unnamed) == 1
+            len(unnamed) == 1
+            and self._is_objects_mapping(unnamed[0])
             and isinstance(unnamed[0], Mapping)
             and len(named) == 0
         ):
@@ -973,6 +981,14 @@ class ContextFanout(MultiObj):
     open
     close
     """
+
+    def _is_objects_mapping(self, mapping) -> bool:
+        """A lone mapping that is itself a context manager (a store) is one object to enter,
+        not the ``{name: obj}`` mapping of the objects; a plain mapping is unpacked as ever."""
+        if hasattr(type(mapping), "__enter__") and hasattr(type(mapping), "__exit__"):
+            return False
+        return super()._is_objects_mapping(mapping)
+
 
     # Not yet working (kept as notes, not doctests):
     # Further, know that within the context's scope, a `ContextFanout`

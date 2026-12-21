@@ -37,5 +37,22 @@ def test_opt_out_holds_a_lone_mapping_as_an_object():
         pass
     assert store.events == ["enter", "exit"]
     assert list(StoreFanout(store).values()) == [store]
-    # the default class still unpacks it, as before
-    assert list(ContextFanout(store)) == []
+    # ContextFanout itself now also holds a lone store that is a context manager
+    assert list(ContextFanout(store).values()) == [store]
+
+
+def test_context_fanout_enters_a_lone_mapping_that_is_a_context_manager():
+    store = _Store()
+    with ContextFanout(store):
+        pass
+    assert store.events == ["enter", "exit"]
+    assert list(ContextFanout(store).values()) == [store]
+
+
+def test_context_fanout_still_unpacks_a_plain_mapping_of_context_managers():
+    a, b = _Store(), _Store()
+    with ContextFanout({"a": a, "b": b}):
+        pass
+    assert a.events == b.events == ["enter", "exit"]
+    assert list(ContextFanout({"a": a, "b": b})) == ["a", "b"]
+    assert list(ContextFanout({"a": 1})) == ["a"]
