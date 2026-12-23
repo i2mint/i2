@@ -61,3 +61,57 @@ def test_context_fanout_still_unpacks_a_plain_mapping_of_context_managers():
 def test_context_fanout_unpacks_a_lone_multiobj_as_ever():
     inner = ContextFanout(a=_Store())
     assert list(ContextFanout(inner)) == ["a"]
+
+
+class _Ctx:
+    def __init__(self, name, log, *, fail_enter=False, fail_exit=False, suppress=False):
+        self.name, self.log = name, log
+        self.fail_enter, self.fail_exit, self.suppress = fail_enter, fail_exit, suppress
+
+    def __enter__(self):
+        if self.fail_enter:
+            raise RuntimeError(f"enter {self.name}")
+        self.log.append(f"enter {self.name}")
+        return self
+
+    def __exit__(self, *exc):
+        self.log.append(f"exit {self.name}")
+        if self.fail_exit:
+            raise RuntimeError(f"exit {self.name}")
+        return self.suppress
+
+
+def test_context_fanout_exits_in_reverse_order():
+    log = []
+    with ContextFanout(a=_Ctx("a", log), b=_Ctx("b", log)):
+        pass
+    assert log == ["enter a", "enter b", "exit b", "exit a"]
+
+
+def test_context_fanout_closes_opened_contexts_when_one_fails_to_open():
+    import pytest
+
+    log = []
+    fanout = ContextFanout(a=_Ctx("a", log), b=_Ctx("b", log, fail_enter=True))
+    with pytest.raises(RuntimeError, match="enter b"):
+        with fanout:
+            pass
+    assert log == ["enter a", "exit a"]
+
+
+def test_context_fanout_one_failing_exit_does_not_skip_the_others():
+    import pytest
+
+    log = []
+    fanout = ContextFanout(a=_Ctx("a", log), b=_Ctx("b", log, fail_exit=True))
+    with pytest.raises(RuntimeError, match="exit b"):
+        with fanout:
+            pass
+    assert log == ["enter a", "enter b", "exit b", "exit a"]
+
+
+def test_context_fanout_honours_a_context_that_suppresses():
+    log = []
+    with ContextFanout(a=_Ctx("a", log, suppress=True), b=_Ctx("b", log)):
+        raise ValueError("swallowed by a")
+    assert log == ["enter a", "enter b", "exit b", "exit a"]

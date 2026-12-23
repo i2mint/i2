@@ -25,6 +25,7 @@ For context managers you have:
 from typing import Union, Any, TypeVar
 from collections.abc import Mapping, Iterable, Callable
 from inspect import Signature, signature
+from contextlib import ExitStack
 
 
 # Note: For a more powerful, and customizable implementation,
@@ -1053,12 +1054,20 @@ class ContextFanout(MultiObj):
     # close
 
     def __enter__(self):
-        for name, obj in self.items():
-            if hasattr(obj, "__enter__"):
-                obj.__enter__()
+        # An ExitStack closes what was opened if a later context fails to open, exits
+        # in reverse order, runs every exit even when one fails, and honours a context
+        # that suppresses the error. One stack per (possibly nested) ``with``.
+        with ExitStack() as stack:
+            for obj in self.values():
+                if hasattr(obj, "__enter__"):
+                    obj.__enter__()
+                    if hasattr(obj, "__exit__"):
+                        stack.push(obj.__exit__)
+            self.__dict__.setdefault("_exit_stacks", []).append(stack.pop_all())
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        for name, obj in self.items():
-            if hasattr(obj, "__exit__"):
-                obj.__exit__(exc_type, exc_val, exc_tb)
+    def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        stacks = self.__dict__.get("_exit_stacks")
+        if not stacks:
+            return False
+        return stacks.pop().__exit__(exc_type, exc_val, exc_tb)
