@@ -177,3 +177,21 @@ def test_nested_pipe_error_context_is_where_the_step_failed():
         Pipe(str.strip, int, inner)(" -3 ")
     assert excinfo.value.error_context["Pipe"] is inner
     assert excinfo.value.error_context["func_input"] == 3
+
+
+def test_pipe_error_survives_an_input_whose_repr_fails():
+    import pytest
+
+    from i2.multi_object import Pipe
+
+    class BadRepr:
+        def __repr__(self):
+            raise RuntimeError("no repr")
+
+        __str__ = __repr__
+
+    def boom(x):
+        raise ValueError("boom")
+
+    with pytest.raises(ValueError, match="boom"):
+        Pipe(lambda: BadRepr(), boom)()

@@ -557,28 +557,27 @@ class Pipe(MultiFunc):
         ``error_context`` is the innermost one, where the step failed; every pipe
         adds its note. An error that refuses new attributes is re-raised unchanged.
         """
-        msg = f"Error calling function {self._func_info_str(i)}\n"
-        out_str = f"{out}"
-        msg += f"on input {truncate_string_with_marker(out_str)}\n"
-        msg += "which was the output of previous function "
-        msg += f"\t{self._func_info_str(i - 1)}\n"
-        args_str = ", ".join(map(str, args))
-        kwargs_str = ", ".join(f"{k}={v}" for k, v in kwargs.items())
-        msg += f"The error was cause by calling {self} on ({args_str}, {kwargs_str})\n"
-        msg += f"Error was: {error_obj!r}"
-        context = {
-            "Pipe": self,
-            "args": args,
-            "kwargs": kwargs,
-            "func_index": i,
-            "func_key": list(self.funcs.keys())[i],
-            "func": list(self.funcs.values())[i],
-            "func_input": out,
-        }
-        try:
-            if not hasattr(error_obj, "error_context"):  # keep the innermost pipe's
+        try:  # nothing here may replace the real error (a broken repr, a frozen error)
+            context = {
+                "Pipe": self,
+                "args": args,
+                "kwargs": kwargs,
+                "func_index": i,
+                "func_key": list(self.funcs.keys())[i],
+                "func": list(self.funcs.values())[i],
+                "func_input": out,
+            }
+            if "error_context" not in vars(error_obj):  # keep the innermost pipe's
                 error_obj.error_context = context
             if hasattr(error_obj, "add_note"):  # Python 3.11+
+                msg = f"Error calling function {self._func_info_str(i)}\n"
+                msg += f"on input {truncate_string_with_marker(f'{out}')}\n"
+                msg += "which was the output of previous function "
+                msg += f"\t{self._func_info_str(i - 1)}\n"
+                args_str = ", ".join(map(str, args))
+                kwargs_str = ", ".join(f"{k}={v}" for k, v in kwargs.items())
+                msg += f"The error was cause by calling {self} on ({args_str}, {kwargs_str})\n"
+                msg += f"Error was: {error_obj!r}"
                 error_obj.add_note(msg)
         except Exception:  # e.g. a frozen exception: never replace the real error
             pass
