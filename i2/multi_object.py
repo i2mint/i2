@@ -552,7 +552,10 @@ class Pipe(MultiFunc):
 
         The error keeps its type and attributes (so ``except json.JSONDecodeError``
         still matches); the context goes in ``error_obj.error_context`` and, on
-        Python 3.11 and later, in a note shown with the traceback.
+        Python 3.11 and later, in a note shown with the traceback (Python 3.10 has no
+        notes: there the context is only in ``error_context``). In nested pipes
+        ``error_context`` is the innermost one, where the step failed; every pipe
+        adds its note. An error that refuses new attributes is re-raised unchanged.
         """
         msg = f"Error calling function {self._func_info_str(i)}\n"
         out_str = f"{out}"
@@ -563,7 +566,7 @@ class Pipe(MultiFunc):
         kwargs_str = ", ".join(f"{k}={v}" for k, v in kwargs.items())
         msg += f"The error was cause by calling {self} on ({args_str}, {kwargs_str})\n"
         msg += f"Error was: {error_obj!r}"
-        error_obj.error_context = {
+        context = {
             "Pipe": self,
             "args": args,
             "kwargs": kwargs,
@@ -572,8 +575,13 @@ class Pipe(MultiFunc):
             "func": list(self.funcs.values())[i],
             "func_input": out,
         }
-        if hasattr(error_obj, "add_note"):  # Python 3.11+
-            error_obj.add_note(msg)
+        try:
+            if not hasattr(error_obj, "error_context"):  # keep the innermost pipe's
+                error_obj.error_context = context
+            if hasattr(error_obj, "add_note"):  # Python 3.11+
+                error_obj.add_note(msg)
+        except Exception:  # e.g. a frozen exception: never replace the real error
+            pass
 
     def _func_info_str(self, i):
         key = list(self.funcs.keys())[i]

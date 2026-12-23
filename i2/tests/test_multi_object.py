@@ -162,3 +162,18 @@ def test_pipe_equality_with_other_objects_and_hash():
     assert pipe == Pipe(abs, str) == Pipe(abs, Pipe(str))
     assert hash(pipe) == hash(Pipe(abs, str)) == hash(Pipe(abs, Pipe(str)))
     assert len({pipe, Pipe(abs, str)}) == 1
+
+
+def test_nested_pipe_error_context_is_where_the_step_failed():
+    import pytest
+
+    from i2.multi_object import Pipe
+
+    def boom(x):
+        raise ValueError("boom")
+
+    inner = Pipe(abs, boom)
+    with pytest.raises(ValueError) as excinfo:
+        Pipe(str.strip, int, inner)(" -3 ")
+    assert excinfo.value.error_context["Pipe"] is inner
+    assert excinfo.value.error_context["func_input"] == 3
