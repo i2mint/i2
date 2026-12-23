@@ -115,3 +115,19 @@ def test_context_fanout_honours_a_context_that_suppresses():
     with ContextFanout(a=_Ctx("a", log, suppress=True), b=_Ctx("b", log)):
         raise ValueError("swallowed by a")
     assert log == ["enter a", "enter b", "exit b", "exit a"]
+
+
+def test_context_fanout_failing_to_open_never_runs_the_body():
+    import pytest
+
+    log, ran = [], []
+    fanout = ContextFanout(
+        a=_Ctx("a", log, suppress=True), b=_Ctx("b", log, fail_enter=True)
+    )
+    with pytest.raises(RuntimeError, match="enter b"):
+        with fanout:
+            ran.append(True)
+    assert not ran and log == ["enter a", "exit a"]
+    with ContextFanout(a=_Ctx("a", log)) as again:  # nothing left over
+        pass
+    assert "_ContextFanout__exit_stacks" not in vars(again)
