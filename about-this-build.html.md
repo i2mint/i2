@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-21 10:05 UTC** from commit d0e8ee6 on branch master, for **i2 0.1.102** (from pyproject.toml).
+This documentation was built on **2026-12-23 15:07 UTC** from commit 59dc31b on branch master, for **i2 0.1.104** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,9 +9,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | d0e8ee681fb42481a9bde6b112e0a3fcd9c30052 |
+| Commit              | 59dc31b0c2cf0b40343d40d3ceacb59f322f8d7b |
 | Branch              | master                                   |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.1.104                                  |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/i2mint/i2             |
 
@@ -20,9 +20,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/i2                                                                     |
-| Run          | 50776281644                                                                   |
+| Run          | 51363670755                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | d0e8ee681fb42481a9bde6b112e0a3fcd9c30052 (in the history of the built commit) |
+| Event commit | a86d302987df04978cae5d2df056087ae7ac90c3 (in the history of the built commit) |
 
 ## Tools
 
@@ -47,13 +47,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.102, the same as the documented version.
+Latest release: 0.1.104, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/i2 && cd i2
-git checkout d0e8ee681fb42481a9bde6b112e0a3fcd9c30052
+git checkout 59dc31b0c2cf0b40343d40d3ceacb59f322f8d7b
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
