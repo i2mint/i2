@@ -1,17 +1,19 @@
 # About this build
 
-This documentation was built on **2026-12-23 15:07 UTC** from commit 59dc31b on branch master, for **i2 0.1.104** (from pyproject.toml).
+This documentation was built on **2026-12-23 15:10 UTC** from commit a456b23 on branch master, for **i2 0.1.104** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.1.104) is behind the latest release on PyPI (0.1.105): `pip install i2` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 59dc31b0c2cf0b40343d40d3ceacb59f322f8d7b |
+| Commit              | a456b23f2970cbb969fc6e4db858a92f6ef9464c |
 | Branch              | master                                   |
-| Tags at this commit | 0.1.104                                  |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/i2mint/i2             |
 
@@ -20,9 +22,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/i2                                                                     |
-| Run          | 51363670755                                                                   |
+| Run          | 51364813436                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | a86d302987df04978cae5d2df056087ae7ac90c3 (in the history of the built commit) |
+| Event commit | a456b23f2970cbb969fc6e4db858a92f6ef9464c (in the history of the built commit) |
 
 ## Tools
 
@@ -47,13 +49,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.104, the same as the documented version.
+Latest release: 0.1.105, newer than the documented version (0.1.104).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/i2 && cd i2
-git checkout 59dc31b0c2cf0b40343d40d3ceacb59f322f8d7b
+git checkout a456b23f2970cbb969fc6e4db858a92f6ef9464c
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
