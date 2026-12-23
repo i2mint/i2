@@ -542,14 +542,18 @@ class Pipe(MultiFunc):
         for i, func in enumerate(self.other_funcs, 1):
             try:
                 out = func(out)
-            except Exception as original_error:
-                new_error = self._mk_pipe_call_error(
-                    original_error, i, out, args, kwargs
-                )
-                raise new_error from original_error
+            except Exception as error:
+                self._add_pipe_call_context(error, i, out, args, kwargs)
+                raise
         return out
 
-    def _mk_pipe_call_error(self, error_obj, i, out, args, kwargs):
+    def _add_pipe_call_context(self, error_obj, i, out, args, kwargs):
+        """Add where the pipe failed to the step's own error, which is re-raised as is.
+
+        The error keeps its type and attributes (so ``except json.JSONDecodeError``
+        still matches); the context goes in ``error_obj.error_context`` and, on
+        Python 3.11 and later, in a note shown with the traceback.
+        """
         msg = f"Error calling function {self._func_info_str(i)}\n"
         out_str = f"{out}"
         msg += f"on input {truncate_string_with_marker(out_str)}\n"
@@ -558,9 +562,8 @@ class Pipe(MultiFunc):
         args_str = ", ".join(map(str, args))
         kwargs_str = ", ".join(f"{k}={v}" for k, v in kwargs.items())
         msg += f"The error was cause by calling {self} on ({args_str}, {kwargs_str})\n"
-        msg += f"Error was: {error_obj}"
-        new_error_obj = type(error_obj)(msg)
-        new_error_obj.error_context = {
+        msg += f"Error was: {error_obj!r}"
+        error_obj.error_context = {
             "Pipe": self,
             "args": args,
             "kwargs": kwargs,
@@ -569,7 +572,8 @@ class Pipe(MultiFunc):
             "func": list(self.funcs.values())[i],
             "func_input": out,
         }
-        return new_error_obj
+        if hasattr(error_obj, "add_note"):  # Python 3.11+
+            error_obj.add_note(msg)
 
     def _func_info_str(self, i):
         key = list(self.funcs.keys())[i]
@@ -581,7 +585,13 @@ class Pipe(MultiFunc):
         return len(self.funcs)
 
     def __eq__(self, other):
+        if not isinstance(other, Pipe):
+            return NotImplemented
         return pipes_are_equal(self, other)
+
+    def __hash__(self):
+        # consistent with __eq__, which compares the flattened functions
+        return hash(tuple(_flatten_pipe(self)))
 
 
 from operator import eq

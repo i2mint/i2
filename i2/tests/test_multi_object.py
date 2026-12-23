@@ -131,3 +131,34 @@ def test_context_fanout_failing_to_open_never_runs_the_body():
     with ContextFanout(a=_Ctx("a", log)) as again:  # nothing left over
         pass
     assert "_ContextFanout__exit_stacks" not in vars(again)
+
+
+def test_pipe_step_error_is_the_original_error_with_context():
+    import json
+
+    import pytest
+
+    from i2.multi_object import Pipe
+
+    pipe = Pipe(str.strip, json.loads)
+    with pytest.raises(json.JSONDecodeError) as excinfo:
+        pipe("  {not json  ")
+    error = excinfo.value
+    assert error.pos == 1  # the original error, its attributes intact
+    assert error.error_context["func_index"] == 1
+    assert error.error_context["func_input"] == "{not json"
+    assert error.error_context["Pipe"] is pipe
+
+    decode = Pipe(bytes, bytes.decode)
+    with pytest.raises(UnicodeDecodeError):
+        decode([0xFF])
+
+
+def test_pipe_equality_with_other_objects_and_hash():
+    from i2.multi_object import Pipe
+
+    pipe = Pipe(abs, str)
+    assert pipe != "not a pipe" and not (pipe == 3)
+    assert pipe == Pipe(abs, str) == Pipe(abs, Pipe(str))
+    assert hash(pipe) == hash(Pipe(abs, str)) == hash(Pipe(abs, Pipe(str)))
+    assert len({pipe, Pipe(abs, str)}) == 1
