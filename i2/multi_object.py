@@ -25,6 +25,7 @@ For context managers you have:
 from typing import Union, Any, TypeVar
 from collections.abc import Mapping, Iterable, Callable
 from inspect import Signature, signature
+from contextlib import ExitStack
 
 
 # Note: For a more powerful, and customizable implementation,
@@ -921,6 +922,10 @@ class ParallelFuncs(MultiFunc):
 #         return m.mgc.find(filter=m.filter, projection=m._getitem_projection)
 
 
+#: ``ContextFanout``'s key in its ``__dict__`` for the exit stacks of open ``with``s
+_EXIT_STACKS = "_ContextFanout__exit_stacks"
+
+
 class ContextFanout(MultiObj):
     """Encapsulates multiple objects into a single context manager that will enter and
     exit all objects that are context managers themselves.
@@ -1053,12 +1058,29 @@ class ContextFanout(MultiObj):
     # close
 
     def __enter__(self):
-        for name, obj in self.items():
-            if hasattr(obj, "__enter__"):
-                obj.__enter__()
+        # An ExitStack closes what was opened if a later context fails to open, exits
+        # in reverse order, runs every exit even when one fails, and honours a context
+        # that suppresses the error. One stack per (possibly nested) ``with``; the
+        # stacks make a fanout stateful, so one fanout is not for concurrent threads.
+        stack = ExitStack()
+        try:
+            for obj in self.values():
+                if hasattr(obj, "__enter__"):
+                    obj.__enter__()
+                    if hasattr(obj, "__exit__"):
+                        stack.push(obj.__exit__)
+        except BaseException as error:
+            # close what was opened, and fail the ``with`` even if a context suppresses
+            stack.__exit__(type(error), error, error.__traceback__)
+            raise
+        self.__dict__.setdefault(_EXIT_STACKS, []).append(stack)
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        for name, obj in self.items():
-            if hasattr(obj, "__exit__"):
-                obj.__exit__(exc_type, exc_val, exc_tb)
+    def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        stacks = self.__dict__.get(_EXIT_STACKS)
+        if not stacks:
+            return False
+        stack = stacks.pop()
+        if not stacks:
+            del self.__dict__[_EXIT_STACKS]
+        return stack.__exit__(exc_type, exc_val, exc_tb)
