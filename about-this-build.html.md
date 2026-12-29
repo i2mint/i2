@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-29 20:00 UTC** from commit f4d21b4 on branch master, for **i2 0.1.106** (from pyproject.toml).
+This documentation was built on **2026-12-29 20:02 UTC** from commit df589f6 on branch master, for **i2 0.1.107** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,7 +9,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | f4d21b4304c50d32a2a25fab0de2d0d8b0a2d516 |
+| Commit              | df589f65587fdcf68aad0699e9a82189b1ebfee8 |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -20,9 +20,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/i2                                                                     |
-| Run          | 52601975438                                                                   |
+| Run          | 52602401707                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | f4d21b4304c50d32a2a25fab0de2d0d8b0a2d516 (in the history of the built commit) |
+| Event commit | df589f65587fdcf68aad0699e9a82189b1ebfee8 (in the history of the built commit) |
 
 ## Tools
 
@@ -47,13 +47,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.106, the same as the documented version.
+Latest release: 0.1.107, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/i2 && cd i2
-git checkout f4d21b4304c50d32a2a25fab0de2d0d8b0a2d516
+git checkout df589f65587fdcf68aad0699e9a82189b1ebfee8
 pip install "epythet==0.2.36"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
