@@ -1,13 +1,16 @@
 """Test utils"""
 
 import pickle
+
+import pytest
+
 from i2.signatures import Sig
 from i2.wrapper import wrap
 from i2.util import copy_func
 import tempfile
 import os
 
-from i2.util import FileLikeObject
+from i2.util import ConditionalExceptionCatcher, FileLikeObject, ignore_exception
 
 
 def test_file_pointer():
@@ -169,3 +172,33 @@ def test_warn_at_caller_from_a_single_module_skips_only_that_file(
     finally:
         sys.modules.pop("wacmod", None)
         sys.modules.pop("wacmain", None)
+
+
+@pytest.mark.parametrize(
+    "exception_types", [LookupError, (TypeError, KeyError), (TypeError, LookupError)]
+)
+def test_conditional_exception_catcher_matches_like_an_except_clause(exception_types):
+    caught = []
+    catcher = ConditionalExceptionCatcher(exception_types, handlers=caught.append)
+    error = KeyError("plum")
+    with catcher:
+        raise error
+    assert caught == [error]
+
+    with pytest.raises(ZeroDivisionError):
+        with catcher:
+            1 / 0
+    with catcher:
+        pass  # nothing raised, nothing to handle
+    assert caught == [error]
+
+
+def test_conditional_exception_catcher_asks_the_condition_for_a_subclass():
+    catcher = ConditionalExceptionCatcher(
+        LookupError, lambda e: e.args[0], handlers={"plum": ignore_exception}
+    )
+    with catcher:
+        raise KeyError("plum")
+    with pytest.raises(KeyError):
+        with catcher:
+            raise KeyError("")
