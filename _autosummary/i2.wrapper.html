@@ -1817,6 +1817,8 @@ stays after the positional ones, and <code class="docutils literal notranslate">
 <dt class="sig sig-object py" id="i2.wrapper.param_to_dataclass_field_tuple">
 <span class="sig-prename descclassname"><span class="pre">i2.wrapper.</span></span><span class="sig-name descname"><span class="pre">param_to_dataclass_field_tuple</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">param</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/i2/wrapper.html#param_to_dataclass_field_tuple"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#i2.wrapper.param_to_dataclass_field_tuple" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#i2.wrapper.param_to_dataclass_field_tuple'">¶</a></dt>
 <dd><p>The <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">annotation,</span> <span class="pre">default)</span></code> tuple <code class="docutils literal notranslate"><span class="pre">dataclasses.make_dataclass</span></code> expects for a field.</p>
+<p>If the param has no default of its own, the third item is a <code class="docutils literal notranslate"><span class="pre">dataclasses.field()</span></code>
+that says so. This looks at one param alone, not at what comes before it.</p>
 <dl class="field-list simple">
 </dl>
 </dd></dl>
@@ -2022,7 +2024,7 @@ to that <code class="docutils literal notranslate"><span class="pre">**kwargs</s
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=96d412e2"></script>
+<script src="../_static/documentation_options.js?v=7eceb120"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
