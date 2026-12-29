@@ -4520,6 +4520,38 @@ def set_signature_of_func(
     # Not returning func so it's clear(er) that the function is transformed in place
 
 
+def _params_to_dataclass_fields(params: Iterable[Parameter]):
+    """The fields that make a dataclass ask for the arguments that ``params`` ask for.
+
+    A param without a default gives a field without a default. Such a field can only
+    follow an optional one if it is keyword-only, as in the signature itself. The
+    variadics, which a call may leave out, are empty by default.
+
+    >>> from dataclasses import make_dataclass
+    >>> def foo(a, b=2, *args, c, **kwargs):
+    ...     pass
+    >>> K = make_dataclass('K', _params_to_dataclass_fields(Sig(foo).params))
+    >>> K(1, c=3)
+    K(a=1, b=2, args=(), c=3, kwargs={})
+    """
+    from dataclasses import field
+
+    follows_optional = False
+    for p in params:
+        if p.kind == VP:
+            spec = (field(default=()),)
+        elif p.kind == VK:
+            spec = (field(default_factory=dict),)
+        elif p.default is not empty:
+            spec = (p.default,)
+        elif follows_optional:
+            spec = (field(kw_only=True),)
+        else:
+            spec = ()
+        follows_optional = follows_optional or p.kind == VP or p.default is not empty
+        yield (p.name, p.annotation, *spec)
+
+
 # Pattern: (rewiring) wrapper of make_dataclass
 # TODO: Is there a clean way for module to be populated by __name__ of caller module?
 def sig_to_dataclass(
@@ -4548,6 +4580,13 @@ def sig_to_dataclass(
     >>> (k.a, k.b, k.c)
     (1, 2, 3)
 
+    An argument that is required by the signature is required by the class:
+
+    >>> K()  # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+    ...
+    TypeError: ...missing 1 required positional argument: 'a'
+
     Would also work with any of these (and more):
 
     >>> K = sig_to_dataclass(Sig(foo), cls_name='K')
@@ -4563,7 +4602,7 @@ def sig_to_dataclass(
     sig = ensure_signature(sig)
     cls_name = cls_name or getattr(sig, "name", "_made_by_sig_to_dataclass")
     params = ensure_params(sig)
-    fields = [(p.name, p.annotation, p.default) for p in params]
+    fields = _params_to_dataclass_fields(params)
     cls = make_dataclass(cls_name, fields, bases=bases, **kwargs)
     if module:
         cls.__module__ = module

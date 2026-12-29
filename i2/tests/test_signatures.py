@@ -2799,3 +2799,48 @@ def test_wrap_strict_rejects_incompatible_names_and_kinds():
     # reordering is also incompatible
     with pytest.raises(IncompatibleSignatures):
         Sig(lambda y, x: None).wrap(foo, ignore_incompatible_signatures=False)
+
+
+def test_sig_to_dataclass_requires_what_the_signature_requires():
+    def order(fruit, size: int, count=1, *, ripe: bool, note=""):
+        """An example with required and optional arguments of both kinds"""
+
+    Order = sig_to_dataclass(order, cls_name="Order")
+    made = Order("plum", 3, ripe=True)
+    assert vars(made) == dict(fruit="plum", size=3, count=1, ripe=True, note="")
+    assert Sig(Order).required_names == Sig(order).required_names
+
+    for args, kwargs in (((), {}), (("plum",), {"ripe": True}), (("plum", 3), {})):
+        with pytest.raises(TypeError, match="missing"):
+            Order(*args, **kwargs)
+
+
+def test_sig_to_dataclass_of_variadics():
+    Call = sig_to_dataclass(lambda a, *args, b, **kwargs: None, cls_name="Call")
+    one, other = Call(1, b=2), Call(1, b=2)
+    assert vars(one) == dict(a=1, args=(), b=2, kwargs={})
+    one.kwargs["c"] = 3
+    assert other.kwargs == {}
+
+
+def test_param_to_dataclass_field_tuple():
+    from i2.wrapper import param_to_dataclass_field_tuple
+
+    x, y = Sig(lambda x, y=None: None).params
+    assert param_to_dataclass_field_tuple(x) == ("x", Parameter.empty)
+    assert param_to_dataclass_field_tuple(y) == ("y", Parameter.empty, None)
+
+
+@pytest.mark.parametrize(
+    "make", ["bind_funcs_object_attrs", "bind_funcs_object_attrs_old"]
+)
+def test_bind_funcs_object_attrs_requires_attributes_without_default(make):
+    import i2.wrapper
+
+    def area(width, height, scale=1):
+        return width * height * scale
+
+    Area = getattr(i2.wrapper, make)(area, init_params="width scale")
+    assert Area(width=2).area(5) == 10
+    with pytest.raises(TypeError, match="width"):
+        Area()
