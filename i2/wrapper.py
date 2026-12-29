@@ -1921,9 +1921,10 @@ def kwargs_trans_to_extract_args_from_attrs(
 
 
 def param_to_dataclass_field_tuple(param: Parameter):
-    """The tuple ``dataclasses.make_dataclass`` expects for the field of one param.
+    """The ``(name, annotation, default)`` tuple ``dataclasses.make_dataclass`` expects for a field.
 
-    That is ``(name, annotation, default)``, or without the default if there is none.
+    If the param has no default of its own, the third item is a ``dataclasses.field()``
+    that says so. This looks at one param alone, not at what comes before it.
     """
     return next(_params_to_dataclass_fields([param]))
 

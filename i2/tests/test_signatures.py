@@ -13,6 +13,7 @@ Both in the code and in the docs, we'll use short hands for parameter (argument)
 """
 
 import pytest
+from dataclasses import dataclass
 from functools import reduce
 from typing import Any
 import sys
@@ -2823,11 +2824,45 @@ def test_sig_to_dataclass_of_variadics():
     assert other.kwargs == {}
 
 
+def test_sig_to_dataclass_with_a_base_that_has_an_optional_field():
+    @dataclass
+    class Base:
+        size: int = 1
+
+    Order = sig_to_dataclass(lambda fruit: None, cls_name="Order", bases=(Base,))
+    assert vars(Order(fruit="plum")) == dict(size=1, fruit="plum")
+    assert vars(Order(2, fruit="plum")) == dict(size=2, fruit="plum")
+    with pytest.raises(TypeError, match="fruit"):
+        Order(2)
+
+    # a param of the same name takes the place of the optional field
+    Sized = sig_to_dataclass(lambda size: None, cls_name="Sized", bases=(Base,))
+    assert Sized(3).size == 3
+    with pytest.raises(TypeError, match="size"):
+        Sized()
+
+
+def test_sig_to_dataclass_does_not_take_a_base_attribute_for_a_default():
+    class Base:
+        fruit = "plum"
+
+        def run(self): ...
+
+    Order = sig_to_dataclass(lambda fruit, run, n: 0, cls_name="Order", bases=(Base,))
+    assert vars(Order("pear", 1, 2)) == dict(fruit="pear", run=1, n=2)
+    with pytest.raises(TypeError, match="fruit.*run.*n"):
+        Order()
+
+
 def test_param_to_dataclass_field_tuple():
+    from dataclasses import MISSING
+
     from i2.wrapper import param_to_dataclass_field_tuple
 
     x, y = Sig(lambda x, y=None: None).params
-    assert param_to_dataclass_field_tuple(x) == ("x", Parameter.empty)
+    name, annotation, default = param_to_dataclass_field_tuple(x)
+    assert (name, annotation) == ("x", Parameter.empty)
+    assert default.default is default.default_factory is MISSING
     assert param_to_dataclass_field_tuple(y) == ("y", Parameter.empty, None)
 
 

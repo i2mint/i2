@@ -4520,12 +4520,13 @@ def set_signature_of_func(
     # Not returning func so it's clear(er) that the function is transformed in place
 
 
-def _params_to_dataclass_fields(params: Iterable[Parameter]):
+def _params_to_dataclass_fields(params: Iterable[Parameter], *, bases=()):
     """The fields that make a dataclass ask for the arguments that ``params`` ask for.
 
     A param without a default gives a field without a default. Such a field can only
-    follow an optional one if it is keyword-only, as in the signature itself. The
-    variadics, which a call may leave out, are empty by default.
+    follow an optional one (of ``params`` or inherited from ``bases``) if it is
+    keyword-only, so it is made so. The variadics, which a call may leave out, are
+    empty by default.
 
     >>> from dataclasses import make_dataclass
     >>> def foo(a, b=2, *args, c, **kwargs):
@@ -4534,22 +4535,31 @@ def _params_to_dataclass_fields(params: Iterable[Parameter]):
     >>> K(1, c=3)
     K(a=1, b=2, args=(), c=3, kwargs={})
     """
-    from dataclasses import field
+    from dataclasses import MISSING, field, fields, is_dataclass
 
-    follows_optional = False
+    params = list(params)
+    names = {p.name for p in params}
+    follows_optional = any(
+        f.init
+        and not f.kw_only
+        and f.name not in names
+        and (f.default is not MISSING or f.default_factory is not MISSING)
+        for base in bases
+        if is_dataclass(base)
+        for f in fields(base)
+    )
     for p in params:
+        if p.default is empty and p.kind not in {VP, VK}:
+            # A field(), since without one an attribute of a base would be the default
+            yield p.name, p.annotation, field(kw_only=follows_optional or MISSING)
+            continue
+        follows_optional = True
         if p.kind == VP:
-            spec = (field(default=()),)
+            yield p.name, p.annotation, ()
         elif p.kind == VK:
-            spec = (field(default_factory=dict),)
-        elif p.default is not empty:
-            spec = (p.default,)
-        elif follows_optional:
-            spec = (field(kw_only=True),)
+            yield p.name, p.annotation, field(default_factory=dict)
         else:
-            spec = ()
-        follows_optional = follows_optional or p.kind == VP or p.default is not empty
-        yield (p.name, p.annotation, *spec)
+            yield p.name, p.annotation, p.default
 
 
 # Pattern: (rewiring) wrapper of make_dataclass
@@ -4587,6 +4597,9 @@ def sig_to_dataclass(
     ...
     TypeError: ...missing 1 required positional argument: 'a'
 
+    A required argument that comes after an optional one can only be given by name.
+    Variadic arguments that are not given are ``()`` and ``{}``.
+
     Would also work with any of these (and more):
 
     >>> K = sig_to_dataclass(Sig(foo), cls_name='K')
@@ -4602,7 +4615,7 @@ def sig_to_dataclass(
     sig = ensure_signature(sig)
     cls_name = cls_name or getattr(sig, "name", "_made_by_sig_to_dataclass")
     params = ensure_params(sig)
-    fields = _params_to_dataclass_fields(params)
+    fields = _params_to_dataclass_fields(params, bases=bases)
     cls = make_dataclass(cls_name, fields, bases=bases, **kwargs)
     if module:
         cls.__module__ = module
