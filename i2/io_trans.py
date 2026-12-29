@@ -257,6 +257,9 @@ def cast_to_jdict(value):
 
     >>> cast_to_jdict('1,2,3.4, "string" ,  null, true, false, ["a", "list"]')
     [1, 2, 3.4, 'string', None, True, False, ['a', 'list']]
+
+    A string that is neither a json object or array nor ``true``, ``false`` or ``null``,
+    but is the path of an existing file, gives the json in that file.
     """
     if isinstance(value, str):
         value = value.strip()
@@ -267,7 +270,8 @@ def cast_to_jdict(value):
             elif value in ["true", "false", "null"]:
                 return json.loads(value)
             elif os.path.isfile(value):
-                return json.load(value)
+                with open(value, "rb") as f:  # bytes, so that json finds the encoding
+                    return json.load(f)
             else:
                 return json.loads(
                     "[" + value + "]"
