@@ -91,6 +91,8 @@ from i2.signatures import (
     parameter_to_dict,
     call_forgivingly,
     _call_forgivingly,
+    _param_to_dataclass_default,
+    _params_to_dataclass_fields,
     kind_forgiving_func,
 )
 from i2.errors import OverwritesNotAllowed
@@ -1919,11 +1921,13 @@ def kwargs_trans_to_extract_args_from_attrs(
     return dict(arguments_extracted_from_obj, **outer_kwargs)
 
 
-# TODO: kind lost here, only 3.10 offers dataclasses with some control over kind:
-#   See: https://stackoverflow.com/questions/49908182/how-to-make-keyword-only-fields-with-dataclasses
 def param_to_dataclass_field_tuple(param: Parameter):
-    """The ``(name, annotation, default)`` tuple ``dataclasses.make_dataclass`` expects for a field."""
-    return param.name, param.annotation, param.default
+    """The ``(name, annotation, default)`` tuple ``dataclasses.make_dataclass`` expects for a field.
+
+    If the param has no default of its own, the third item is a ``dataclasses.field()``
+    that says so. This looks at one param alone, not at what comes before it.
+    """
+    return param.name, param.annotation, _param_to_dataclass_default(param)
 
 
 MethodFunc = Callable
@@ -2320,7 +2324,7 @@ def _mk_base_class_for_funcs(cls_name, init_params, funcs):
                 default_conflict_method="fill_defaults_and_annotations",
             )
 
-    dataclass_fields = list(map(param_to_dataclass_field_tuple, class_init_sig.params))
+    dataclass_fields = _params_to_dataclass_fields(class_init_sig.params)
     cls = make_dataclass(cls_name, dataclass_fields, bases=(PickleHelperMixin,))
 
     return cls
@@ -2413,9 +2417,7 @@ def bind_funcs_object_attrs_old(
         for func in funcs:
             class_init_sig = class_init_sig.merge_with_sig(func)[init_params]
 
-        dataclass_fields = list(
-            map(param_to_dataclass_field_tuple, class_init_sig.params)
-        )
+        dataclass_fields = _params_to_dataclass_fields(class_init_sig.params)
         cls = make_dataclass(cls_name, dataclass_fields)
 
     for func in funcs:

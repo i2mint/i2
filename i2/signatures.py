@@ -4520,6 +4520,69 @@ def set_signature_of_func(
     # Not returning func so it's clear(er) that the function is transformed in place
 
 
+def _param_to_dataclass_default(param: Parameter):
+    """What to give ``dataclasses.make_dataclass`` as the default of the field of a param.
+
+    A variadic, which a call may leave out, is empty by default. A param without a
+    default gives a ``field()`` that has none: with nothing at all, an attribute of a
+    base class would be taken for the default.
+    """
+    from copy import copy
+    from dataclasses import Field, field
+
+    if param.kind == VP:
+        return ()
+    elif param.kind == VK:
+        return field(default_factory=dict)
+    elif param.default is empty:
+        return field()
+    elif isinstance(param.default, Field):
+        return copy(param.default)  # since making a dataclass changes its fields
+    else:
+        return param.default
+
+
+def _params_to_dataclass_fields(params: Iterable[Parameter], *, bases=()):
+    """The fields that make a dataclass ask for the arguments that ``params`` ask for.
+
+    A field without a default can only follow an optional one (of ``params`` or
+    inherited from ``bases``) if it is keyword-only, so it is made so.
+
+    >>> from dataclasses import make_dataclass
+    >>> def foo(a, b=2, *args, c, **kwargs):
+    ...     pass
+    >>> K = make_dataclass('K', _params_to_dataclass_fields(Sig(foo).params))
+    >>> K(1, c=3)
+    K(a=1, b=2, args=(), c=3, kwargs={})
+    """
+    from dataclasses import _FIELD_CLASSVAR, MISSING, Field, field
+    from types import resolve_bases
+
+    params = list(params)
+    defaults = {p.name: _param_to_dataclass_default(p) for p in params}
+    own = {
+        name: default if isinstance(default, Field) else field(default=default)
+        for name, default in defaults.items()
+    }
+
+    # As in a dataclass: inherited fields come first, and keep their place if redefined
+    inherited = {}
+    for base in reversed(resolve_bases(bases)):
+        for cls in reversed(base.__mro__):
+            inherited.update(vars(cls).get("__dataclass_fields__", {}))
+
+    follows_optional = False
+    for name, f in {**inherited, **own}.items():
+        if f._field_type is _FIELD_CLASSVAR or not f.init or f.kw_only is True:
+            continue  # not a positional argument
+        elif f.default is not MISSING or f.default_factory is not MISSING:
+            follows_optional = True
+        elif follows_optional and name in own:
+            f.kw_only = True
+
+    return [(p.name, p.annotation, defaults[p.name]) for p in params]
+
+
 # Pattern: (rewiring) wrapper of make_dataclass
 # TODO: Is there a clean way for module to be populated by __name__ of caller module?
 def sig_to_dataclass(
@@ -4548,6 +4611,16 @@ def sig_to_dataclass(
     >>> (k.a, k.b, k.c)
     (1, 2, 3)
 
+    An argument that is required by the signature is required by the class:
+
+    >>> K()  # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+    ...
+    TypeError: ...missing 1 required positional argument: 'a'
+
+    A required argument that comes after an optional one can only be given by name.
+    Variadic arguments that are not given are ``()`` and ``{}``.
+
     Would also work with any of these (and more):
 
     >>> K = sig_to_dataclass(Sig(foo), cls_name='K')
@@ -4563,7 +4636,7 @@ def sig_to_dataclass(
     sig = ensure_signature(sig)
     cls_name = cls_name or getattr(sig, "name", "_made_by_sig_to_dataclass")
     params = ensure_params(sig)
-    fields = [(p.name, p.annotation, p.default) for p in params]
+    fields = _params_to_dataclass_fields(params, bases=bases)
     cls = make_dataclass(cls_name, fields, bases=bases, **kwargs)
     if module:
         cls.__module__ = module

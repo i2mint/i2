@@ -13,8 +13,9 @@ Both in the code and in the docs, we'll use short hands for parameter (argument)
 """
 
 import pytest
+from dataclasses import InitVar, dataclass, field
 from functools import reduce
-from typing import Any
+from typing import Any, ClassVar, Generic, TypeVar
 import sys
 
 from i2 import Sig
@@ -2799,3 +2800,157 @@ def test_wrap_strict_rejects_incompatible_names_and_kinds():
     # reordering is also incompatible
     with pytest.raises(IncompatibleSignatures):
         Sig(lambda y, x: None).wrap(foo, ignore_incompatible_signatures=False)
+
+
+def test_sig_to_dataclass_requires_what_the_signature_requires():
+    def order(fruit, size: int, count=1, *, ripe: bool, note=""):
+        """An example with required and optional arguments of both kinds"""
+
+    Order = sig_to_dataclass(order, cls_name="Order")
+    made = Order("plum", 3, ripe=True)
+    assert vars(made) == dict(fruit="plum", size=3, count=1, ripe=True, note="")
+    assert Sig(Order).required_names == Sig(order).required_names
+
+    for args, kwargs in (((), {}), (("plum",), {"ripe": True}), (("plum", 3), {})):
+        with pytest.raises(TypeError, match="missing"):
+            Order(*args, **kwargs)
+
+
+def test_sig_to_dataclass_of_variadics():
+    Call = sig_to_dataclass(lambda a, *args, b, **kwargs: None, cls_name="Call")
+    one, other = Call(1, b=2), Call(1, b=2)
+    assert vars(one) == dict(a=1, args=(), b=2, kwargs={})
+    one.kwargs["c"] = 3
+    assert other.kwargs == {}
+
+
+def test_sig_to_dataclass_with_a_base_that_has_an_optional_field():
+    @dataclass
+    class Base:
+        size: int = 1
+
+    Order = sig_to_dataclass(lambda fruit: None, cls_name="Order", bases=(Base,))
+    assert vars(Order(fruit="plum")) == dict(size=1, fruit="plum")
+    assert vars(Order(2, fruit="plum")) == dict(size=2, fruit="plum")
+    with pytest.raises(TypeError, match="fruit"):
+        Order(2)
+
+    # a param of the same name takes the place of the optional field
+    Sized = sig_to_dataclass(lambda size: None, cls_name="Sized", bases=(Base,))
+    assert Sized(3).size == 3
+    with pytest.raises(TypeError, match="size"):
+        Sized()
+
+
+def test_sig_to_dataclass_follows_the_field_order_of_its_bases():
+    T = TypeVar("T")
+
+    @dataclass
+    class WithInitVar:
+        n: InitVar[int] = 1
+
+    @dataclass
+    class OfType(Generic[T]):
+        size: int = 1
+
+    @dataclass
+    class NoOptionalArgument:
+        kind: ClassVar[str] = "fruit"
+        size: int = field(default=1, init=False)
+        ripe: bool = field(default=True, kw_only=True)
+
+    @dataclass
+    class Required:
+        b: int
+        a: int
+
+    @dataclass
+    class OptionalLast:
+        a: int
+        b: int = 2
+
+    def str_sig(func, *bases):
+        return str(Sig(sig_to_dataclass(func, cls_name="K", bases=bases)))
+
+    fruit = lambda fruit: None
+    assert (
+        str_sig(fruit, WithInitVar)
+        == "(n: dataclasses.InitVar[int] = 1, *, fruit) -> None"
+    )
+    assert str_sig(fruit, OfType[int]) == "(size: int = 1, *, fruit) -> None"
+    assert str_sig(fruit, NoOptionalArgument) == "(fruit, *, ripe: bool = True) -> None"
+    # redefined fields keep the place that the base gives them
+    assert str_sig(lambda a, b=1: None, Required) == "(b=1, *, a) -> None"
+    assert str_sig(lambda a: None, OptionalLast) == "(a, b: int = 2) -> None"
+
+
+def test_sig_to_dataclass_with_a_plain_base_of_several_dataclasses():
+    @dataclass
+    class Empty: ...
+
+    @dataclass
+    class Sized:
+        size: int = 1
+
+    class Both(Empty, Sized): ...
+
+    Order = sig_to_dataclass(lambda fruit: None, cls_name="Order", bases=(Both,))
+    assert vars(Order(2, fruit="plum")) == dict(size=2, fruit="plum")
+
+
+def test_sig_to_dataclass_leaves_the_defaults_of_the_signature_alone():
+    @dataclass
+    class Sized:
+        size: int = 1
+
+    func = lambda fruit=field(): None
+    assert str(Sig(sig_to_dataclass(func, bases=(Sized,)))).endswith(
+        "*, fruit) -> None"
+    )
+    assert str(Sig(sig_to_dataclass(func))) == "(fruit) -> None"
+
+    class Seven:
+        def __get__(self, instance, owner):
+            return 7
+
+    # a dataclass asks a descriptor for the default
+    assert sig_to_dataclass(lambda x=Seven(): None)().x == 7
+
+
+def test_sig_to_dataclass_does_not_take_a_base_attribute_for_a_default():
+    class Base:
+        fruit = "plum"
+
+        def run(self): ...
+
+    Order = sig_to_dataclass(lambda fruit, run, n: 0, cls_name="Order", bases=(Base,))
+    assert vars(Order("pear", 1, 2)) == dict(fruit="pear", run=1, n=2)
+    with pytest.raises(TypeError, match="fruit.*run.*n"):
+        Order()
+
+
+def test_param_to_dataclass_field_tuple():
+    from dataclasses import MISSING
+
+    from i2.wrapper import param_to_dataclass_field_tuple
+
+    x, y = Sig(lambda x, y=None: None).params
+    name, annotation, default = param_to_dataclass_field_tuple(x)
+    assert (name, annotation) == ("x", Parameter.empty)
+    assert default.default is default.default_factory is MISSING
+    assert param_to_dataclass_field_tuple(y) == ("y", Parameter.empty, None)
+
+
+@pytest.mark.parametrize(
+    "make", ["bind_funcs_object_attrs", "bind_funcs_object_attrs_old"]
+)
+def test_bind_funcs_object_attrs_requires_attributes_without_default(make):
+    import i2.wrapper
+
+    def area(width, height, scale=1):
+        return width * height * scale
+
+    Area = getattr(i2.wrapper, make)(area, init_params="width scale")
+    assert Area(width=2).area(5) == 10
+    with pytest.raises(TypeError, match="width"):
+        Area()
