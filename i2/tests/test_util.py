@@ -202,3 +202,9 @@ def test_conditional_exception_catcher_asks_the_condition_for_a_subclass():
     with pytest.raises(KeyError):
         with catcher:
             raise KeyError("")
+
+
+@pytest.mark.parametrize("not_types", [[ValueError], ValueError("an instance")])
+def test_conditional_exception_catcher_refuses_what_is_not_a_type(not_types):
+    with pytest.raises(AssertionError, match="exception type"):
+        ConditionalExceptionCatcher(not_types)
