@@ -4527,7 +4527,8 @@ def _param_to_dataclass_default(param: Parameter):
     default gives a ``field()`` that has none: with nothing at all, an attribute of a
     base class would be taken for the default.
     """
-    from dataclasses import field
+    from copy import copy
+    from dataclasses import Field, field
 
     if param.kind == VP:
         return ()
@@ -4535,6 +4536,8 @@ def _param_to_dataclass_default(param: Parameter):
         return field(default_factory=dict)
     elif param.default is empty:
         return field()
+    elif isinstance(param.default, Field):
+        return copy(param.default)  # since making a dataclass changes its fields
     else:
         return param.default
 
@@ -4556,15 +4559,17 @@ def _params_to_dataclass_fields(params: Iterable[Parameter], *, bases=()):
     from types import resolve_bases
 
     params = list(params)
-    own = {}
-    for p in params:
-        default = _param_to_dataclass_default(p)
-        own[p.name] = default if isinstance(default, Field) else field(default=default)
+    defaults = {p.name: _param_to_dataclass_default(p) for p in params}
+    own = {
+        name: default if isinstance(default, Field) else field(default=default)
+        for name, default in defaults.items()
+    }
 
     # As in a dataclass: inherited fields come first, and keep their place if redefined
     inherited = {}
     for base in reversed(resolve_bases(bases)):
-        inherited.update(getattr(base, "__dataclass_fields__", {}))
+        for cls in reversed(base.__mro__):
+            inherited.update(vars(cls).get("__dataclass_fields__", {}))
 
     follows_optional = False
     for name, f in {**inherited, **own}.items():
@@ -4575,7 +4580,7 @@ def _params_to_dataclass_fields(params: Iterable[Parameter], *, bases=()):
         elif follows_optional and name in own:
             f.kw_only = True
 
-    return [(p.name, p.annotation, own[p.name]) for p in params]
+    return [(p.name, p.annotation, defaults[p.name]) for p in params]
 
 
 # Pattern: (rewiring) wrapper of make_dataclass

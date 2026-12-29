@@ -2884,6 +2884,39 @@ def test_sig_to_dataclass_follows_the_field_order_of_its_bases():
     assert str_sig(lambda a: None, OptionalLast) == "(a, b: int = 2) -> None"
 
 
+def test_sig_to_dataclass_with_a_plain_base_of_several_dataclasses():
+    @dataclass
+    class Empty: ...
+
+    @dataclass
+    class Sized:
+        size: int = 1
+
+    class Both(Empty, Sized): ...
+
+    Order = sig_to_dataclass(lambda fruit: None, cls_name="Order", bases=(Both,))
+    assert vars(Order(2, fruit="plum")) == dict(size=2, fruit="plum")
+
+
+def test_sig_to_dataclass_leaves_the_defaults_of_the_signature_alone():
+    @dataclass
+    class Sized:
+        size: int = 1
+
+    func = lambda fruit=field(): None
+    assert str(Sig(sig_to_dataclass(func, bases=(Sized,)))).endswith(
+        "*, fruit) -> None"
+    )
+    assert str(Sig(sig_to_dataclass(func))) == "(fruit) -> None"
+
+    class Seven:
+        def __get__(self, instance, owner):
+            return 7
+
+    # a dataclass asks a descriptor for the default
+    assert sig_to_dataclass(lambda x=Seven(): None)().x == 7
+
+
 def test_sig_to_dataclass_does_not_take_a_base_attribute_for_a_default():
     class Base:
         fruit = "plum"
