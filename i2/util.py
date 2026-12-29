@@ -302,7 +302,7 @@ class AttributeMapping(SimpleNamespace, Mapping[str, Any]):
     >>> list(ns)
     ['x', 'y']
 
-    The methods of the mapping are attributes, but not items:
+    Attributes that are not listed, such as methods and properties, are not items:
 
     >>> 'keys' in ns
     False
@@ -319,8 +319,10 @@ class AttributeMapping(SimpleNamespace, Mapping[str, Any]):
         return self(**mapping)
 
     def __getitem__(self, key: str) -> Any:
-        """Get item, only from the attributes that iteration lists."""
-        return self.__dict__[key]
+        """Get item with proper KeyError on missing keys."""
+        if key in self.__dict__ or key in iter(self):
+            return _get_attr_or_key_error(self, key)
+        raise KeyError(key)  # also when it is an attribute, such as a method
 
     def __iter__(self) -> Iterator[str]:
         """Iterate over attribute names."""
@@ -369,6 +371,19 @@ class AttributeMutableMapping(AttributeMapping, MutableMapping[str, Any]):
             delattr(self, key)
         except AttributeError:
             raise KeyError(key)
+
+
+def _get_attr_or_key_error(obj: object, key: str) -> Any:
+    """
+    Get attribute or raise KeyError if not found.
+
+    Helper function to maintain consistent error handling across
+    mapping implementations.
+    """
+    try:
+        return getattr(obj, key)
+    except AttributeError:
+        raise KeyError(key)
 
 
 # -------------------------------------------------------------------------------------

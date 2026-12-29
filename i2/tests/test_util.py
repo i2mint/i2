@@ -236,3 +236,21 @@ def test_attribute_mapping_can_have_an_item_named_like_a_method():
     assert ns.pop("items") == 3
     assert "items" not in ns
     assert ns.pop("items", None) is None
+
+
+def test_attribute_mapping_subclass_can_list_more_items():
+    class WithTotal(AttributeMapping):
+        @property
+        def total(self):
+            return sum(self.__dict__.values())
+
+        def __iter__(self):
+            yield from super().__iter__()
+            yield "total"
+
+        def __len__(self):
+            return super().__len__() + 1
+
+    ns = WithTotal(x=10, y=20)
+    assert dict(ns) == {"x": 10, "y": 20, "total": 30}
+    assert "items" not in ns
