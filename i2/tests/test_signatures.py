@@ -13,9 +13,9 @@ Both in the code and in the docs, we'll use short hands for parameter (argument)
 """
 
 import pytest
-from dataclasses import dataclass
+from dataclasses import InitVar, dataclass, field
 from functools import reduce
-from typing import Any
+from typing import Any, ClassVar, Generic, TypeVar
 import sys
 
 from i2 import Sig
@@ -2840,6 +2840,48 @@ def test_sig_to_dataclass_with_a_base_that_has_an_optional_field():
     assert Sized(3).size == 3
     with pytest.raises(TypeError, match="size"):
         Sized()
+
+
+def test_sig_to_dataclass_follows_the_field_order_of_its_bases():
+    T = TypeVar("T")
+
+    @dataclass
+    class WithInitVar:
+        n: InitVar[int] = 1
+
+    @dataclass
+    class OfType(Generic[T]):
+        size: int = 1
+
+    @dataclass
+    class NoOptionalArgument:
+        kind: ClassVar[str] = "fruit"
+        size: int = field(default=1, init=False)
+        ripe: bool = field(default=True, kw_only=True)
+
+    @dataclass
+    class Required:
+        b: int
+        a: int
+
+    @dataclass
+    class OptionalLast:
+        a: int
+        b: int = 2
+
+    def str_sig(func, *bases):
+        return str(Sig(sig_to_dataclass(func, cls_name="K", bases=bases)))
+
+    fruit = lambda fruit: None
+    assert (
+        str_sig(fruit, WithInitVar)
+        == "(n: dataclasses.InitVar[int] = 1, *, fruit) -> None"
+    )
+    assert str_sig(fruit, OfType[int]) == "(size: int = 1, *, fruit) -> None"
+    assert str_sig(fruit, NoOptionalArgument) == "(fruit, *, ripe: bool = True) -> None"
+    # redefined fields keep the place that the base gives them
+    assert str_sig(lambda a, b=1: None, Required) == "(b=1, *, a) -> None"
+    assert str_sig(lambda a: None, OptionalLast) == "(a, b: int = 2) -> None"
 
 
 def test_sig_to_dataclass_does_not_take_a_base_attribute_for_a_default():

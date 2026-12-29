@@ -4520,13 +4520,30 @@ def set_signature_of_func(
     # Not returning func so it's clear(er) that the function is transformed in place
 
 
+def _param_to_dataclass_default(param: Parameter):
+    """What to give ``dataclasses.make_dataclass`` as the default of the field of a param.
+
+    A variadic, which a call may leave out, is empty by default. A param without a
+    default gives a ``field()`` that has none: with nothing at all, an attribute of a
+    base class would be taken for the default.
+    """
+    from dataclasses import field
+
+    if param.kind == VP:
+        return ()
+    elif param.kind == VK:
+        return field(default_factory=dict)
+    elif param.default is empty:
+        return field()
+    else:
+        return param.default
+
+
 def _params_to_dataclass_fields(params: Iterable[Parameter], *, bases=()):
     """The fields that make a dataclass ask for the arguments that ``params`` ask for.
 
-    A param without a default gives a field without a default. Such a field can only
-    follow an optional one (of ``params`` or inherited from ``bases``) if it is
-    keyword-only, so it is made so. The variadics, which a call may leave out, are
-    empty by default.
+    A field without a default can only follow an optional one (of ``params`` or
+    inherited from ``bases``) if it is keyword-only, so it is made so.
 
     >>> from dataclasses import make_dataclass
     >>> def foo(a, b=2, *args, c, **kwargs):
@@ -4535,31 +4552,30 @@ def _params_to_dataclass_fields(params: Iterable[Parameter], *, bases=()):
     >>> K(1, c=3)
     K(a=1, b=2, args=(), c=3, kwargs={})
     """
-    from dataclasses import MISSING, field, fields, is_dataclass
+    from dataclasses import _FIELD_CLASSVAR, MISSING, Field, field
+    from types import resolve_bases
 
     params = list(params)
-    names = {p.name for p in params}
-    follows_optional = any(
-        f.init
-        and not f.kw_only
-        and f.name not in names
-        and (f.default is not MISSING or f.default_factory is not MISSING)
-        for base in bases
-        if is_dataclass(base)
-        for f in fields(base)
-    )
+    own = {}
     for p in params:
-        if p.default is empty and p.kind not in {VP, VK}:
-            # A field(), since without one an attribute of a base would be the default
-            yield p.name, p.annotation, field(kw_only=follows_optional or MISSING)
-            continue
-        follows_optional = True
-        if p.kind == VP:
-            yield p.name, p.annotation, ()
-        elif p.kind == VK:
-            yield p.name, p.annotation, field(default_factory=dict)
-        else:
-            yield p.name, p.annotation, p.default
+        default = _param_to_dataclass_default(p)
+        own[p.name] = default if isinstance(default, Field) else field(default=default)
+
+    # As in a dataclass: inherited fields come first, and keep their place if redefined
+    inherited = {}
+    for base in reversed(resolve_bases(bases)):
+        inherited.update(getattr(base, "__dataclass_fields__", {}))
+
+    follows_optional = False
+    for name, f in {**inherited, **own}.items():
+        if f._field_type is _FIELD_CLASSVAR or not f.init or f.kw_only is True:
+            continue  # not a positional argument
+        elif f.default is not MISSING or f.default_factory is not MISSING:
+            follows_optional = True
+        elif follows_optional and name in own:
+            f.kw_only = True
+
+    return [(p.name, p.annotation, own[p.name]) for p in params]
 
 
 # Pattern: (rewiring) wrapper of make_dataclass

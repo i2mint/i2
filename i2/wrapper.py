@@ -91,6 +91,7 @@ from i2.signatures import (
     parameter_to_dict,
     call_forgivingly,
     _call_forgivingly,
+    _param_to_dataclass_default,
     _params_to_dataclass_fields,
     kind_forgiving_func,
 )
@@ -1926,7 +1927,7 @@ def param_to_dataclass_field_tuple(param: Parameter):
     If the param has no default of its own, the third item is a ``dataclasses.field()``
     that says so. This looks at one param alone, not at what comes before it.
     """
-    return next(_params_to_dataclass_fields([param]))
+    return param.name, param.annotation, _param_to_dataclass_default(param)
 
 
 MethodFunc = Callable
