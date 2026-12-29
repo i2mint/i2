@@ -1,17 +1,15 @@
 # About this build
 
-This documentation was built on **2026-12-29 19:53 UTC** from commit a483c65 on branch master, for **i2 0.1.105** (from pyproject.toml).
+This documentation was built on **2026-12-29 20:00 UTC** from commit f4d21b4 on branch master, for **i2 0.1.106** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.1.105) is behind the latest release on PyPI (0.1.106): `pip install i2` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | a483c6510eda1186c1be19329b40f1ba87c79950 |
+| Commit              | f4d21b4304c50d32a2a25fab0de2d0d8b0a2d516 |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -22,9 +20,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | i2mint/i2                                                                     |
-| Run          | 52600882848                                                                   |
+| Run          | 52601975438                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | a483c6510eda1186c1be19329b40f1ba87c79950 (in the history of the built commit) |
+| Event commit | f4d21b4304c50d32a2a25fab0de2d0d8b0a2d516 (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +47,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.106, newer than the documented version (0.1.105).
+Latest release: 0.1.106, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/i2mint/i2 && cd i2
-git checkout a483c6510eda1186c1be19329b40f1ba87c79950
+git checkout f4d21b4304c50d32a2a25fab0de2d0d8b0a2d516
 pip install "epythet==0.2.36"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

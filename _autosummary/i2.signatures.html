@@ -3901,6 +3901,14 @@ to call <code class="docutils literal notranslate"><span class="pre">sig1</span>
 <dt class="sig sig-object py" id="i2.signatures.is_signature_error">
 <span class="sig-prename descclassname"><span class="pre">i2.signatures.</span></span><span class="sig-name descname"><span class="pre">is_signature_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">e</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/i2/signatures.html#is_signature_error"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#i2.signatures.is_signature_error" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#i2.signatures.is_signature_error'">¶</a></dt>
 <dd><p>Check if an exception is a signature error</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="n">is_signature_error</span><span class="p">(</span><span class="n">InvalidSignature</span><span class="p">(</span><span class="s2">"a default before a required argument"</span><span class="p">))</span>
+</span><span id="line-2"><span class="go">True</span>
+</span><span id="line-3"><span class="gp">&gt;&gt;&gt; </span><span class="n">is_signature_error</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">(</span><span class="s2">"no signature found for builtin type"</span><span class="p">))</span>
+</span><span id="line-4"><span class="go">True</span>
+</span><span id="line-5"><span class="gp">&gt;&gt;&gt; </span><span class="n">is_signature_error</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">(</span><span class="s2">"could not get the source"</span><span class="p">))</span>
+</span><span id="line-6"><span class="go">False</span>
+</span></code></pre></div>
+</div>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" rel="nofollow noopener" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a></span></p>
@@ -4767,7 +4775,7 @@ or any keyword arguments that <code class="code docutils literal notranslate"><s
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=05541c91"></script>
+<script src="../_static/documentation_options.js?v=32ac96fb"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
