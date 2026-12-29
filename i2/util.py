@@ -189,7 +189,7 @@ def register_object(
     return obj
 
 
-ExceptionTypes = Union[BaseException, tuple[BaseException]]
+ExceptionTypes = Union[type[BaseException], tuple[type[BaseException], ...]]
 Handler = Callable[[BaseException], None]
 Handlers = Union[Handler, Mapping[KT, Handler]]
 
@@ -203,7 +203,8 @@ class ConditionalExceptionCatcher:
     Context manager to catch exceptions of a certain type and instance condition.
 
     :param exception_types: The type of exception to catch. Can be a single exception
-        type or a tuple of exception types.
+        type or a tuple of exception types. As in an ``except`` clause, subclasses of
+        these types are caught too.
     :param exception_condition: A function that takes an exception instance and returns
         a "key" value indicating whether the exception should be caught.
         If the bool(key) is True, the exception is caught.
@@ -251,6 +252,9 @@ class ConditionalExceptionCatcher:
         self.handlers = handlers
         self.prevent_propagation = prevent_propagation
 
+        assert isinstance(self.exception_types, (type, tuple)), (
+            f"Expected an exception type or a tuple of them for {self.exception_types=}"
+        )
         assert callable(self.exception_condition), (
             f"Expected a callable for {self.exception_condition=}"
         )
@@ -263,8 +267,10 @@ class ConditionalExceptionCatcher:
 
     def __exit__(self, exc_type, exc_value, traceback):
         # TODO: Could extend exception_condition and/or handler to use traceback
-        if exc_type is self.exception_types and (
-            key := self.exception_condition(exc_value)
+        if (
+            exc_type is not None
+            and isinstance(exc_value, self.exception_types)
+            and (key := self.exception_condition(exc_value))
         ):
             if isinstance(self.handlers, Mapping):
                 handler = self.handlers[key]

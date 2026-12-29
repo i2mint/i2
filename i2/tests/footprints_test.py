@@ -248,3 +248,32 @@ def test_attribute_assignment_dependencies_by_class():
     assert got["bump"]["y"] == ["x"]
     # attribute_dependencies is unchanged: it still reports reads/accesses per method
     assert dict(attribute_dependencies(Mutating))["pure"] == {"x", "k"}
+
+
+def test_skip_signature_errors():
+    from i2.footprints import skip_signature_errors
+    from i2.signatures import InvalidSignature
+
+    for error in (
+        InvalidSignature("a required argument after an optional one"),
+        ValueError("no signature found for builtin type"),
+    ):
+        with skip_signature_errors:
+            raise error
+
+    for error in (ValueError("something else"), UnicodeError("not text")):
+        with pytest.raises(type(error), match=str(error)):
+            with skip_signature_errors:
+                raise error
+
+
+def test_attribute_dependencies_keeps_an_error_that_is_not_about_signatures():
+    from i2.footprints import attribute_assignment_dependencies, attribute_dependencies
+
+    class Odd:
+        def no_self():
+            """A method without a first argument"""
+
+    for dependencies in (attribute_dependencies, attribute_assignment_dependencies):
+        with pytest.raises(ValueError, match="determine the object name"):
+            dict(dependencies(Odd))

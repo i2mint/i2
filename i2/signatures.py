@@ -223,8 +223,16 @@ def validate_signature(func: Callable) -> Callable:
 
 
 def is_signature_error(e: BaseException) -> bool:
-    """Check if an exception is a signature error"""
-    return isinstance(InvalidSignature) or (
+    """Check if an exception is a signature error
+
+    >>> is_signature_error(InvalidSignature("a default before a required argument"))
+    True
+    >>> is_signature_error(ValueError("no signature found for builtin type"))
+    True
+    >>> is_signature_error(ValueError("could not get the source"))
+    False
+    """
+    return isinstance(e, InvalidSignature) or (
         isinstance(e, ValueError) and "no signature found" in str(e)
     )
 
