@@ -301,6 +301,11 @@ class AttributeMapping(SimpleNamespace, Mapping[str, Any]):
     20
     >>> list(ns)
     ['x', 'y']
+
+    Attributes that are not listed, such as methods and properties, are not items:
+
+    >>> 'keys' in ns
+    False
     """
 
     @classmethod
@@ -315,7 +320,9 @@ class AttributeMapping(SimpleNamespace, Mapping[str, Any]):
 
     def __getitem__(self, key: str) -> Any:
         """Get item with proper KeyError on missing keys."""
-        return _get_attr_or_key_error(self, key)
+        if key in self.__dict__ or key in iter(self):
+            return _get_attr_or_key_error(self, key)
+        raise KeyError(key)  # also when it is an attribute, such as a method
 
     def __iter__(self) -> Iterator[str]:
         """Iterate over attribute names."""

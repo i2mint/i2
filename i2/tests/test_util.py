@@ -10,7 +10,13 @@ from i2.util import copy_func
 import tempfile
 import os
 
-from i2.util import ConditionalExceptionCatcher, FileLikeObject, ignore_exception
+from i2.util import (
+    AttributeMapping,
+    AttributeMutableMapping,
+    ConditionalExceptionCatcher,
+    FileLikeObject,
+    ignore_exception,
+)
 
 
 def test_file_pointer():
@@ -208,3 +214,43 @@ def test_conditional_exception_catcher_asks_the_condition_for_a_subclass():
 def test_conditional_exception_catcher_refuses_what_is_not_a_type(not_types):
     with pytest.raises(AssertionError, match="exception type"):
         ConditionalExceptionCatcher(not_types)
+
+
+@pytest.mark.parametrize("cls", [AttributeMapping, AttributeMutableMapping])
+def test_attribute_mapping_has_only_the_items_it_lists(cls):
+    ns = cls(x=10, y=20)
+    assert dict(ns) == {"x": 10, "y": 20}
+    assert (ns["x"], ns.x) == (10, 10)
+
+    for name in ("items", "keys", "get", "from_mapping", "__class__", "z"):
+        assert name not in ns
+        assert ns.get(name, "nothing") == "nothing"
+        with pytest.raises(KeyError, match=name):
+            ns[name]
+
+
+def test_attribute_mapping_can_have_an_item_named_like_a_method():
+    ns = AttributeMutableMapping(x=10)
+    assert ns.setdefault("items", 3) == 3
+    assert "items" in ns and ns["items"] == 3
+    assert ns.pop("items") == 3
+    assert "items" not in ns
+    assert ns.pop("items", None) is None
+
+
+def test_attribute_mapping_subclass_can_list_more_items():
+    class WithTotal(AttributeMapping):
+        @property
+        def total(self):
+            return sum(self.__dict__.values())
+
+        def __iter__(self):
+            yield from super().__iter__()
+            yield "total"
+
+        def __len__(self):
+            return super().__len__() + 1
+
+    ns = WithTotal(x=10, y=20)
+    assert dict(ns) == {"x": 10, "y": 20, "total": 30}
+    assert "items" not in ns
